@@ -1392,20 +1392,21 @@ header.site .brand, footer.site .brand { min-height: 44px; }
 .undo-rect::before { content: ""; position: absolute; inset: 4px; border: 1px solid var(--line-card); border-radius: var(--radius-sm); pointer-events: none; }
 .undo-rect-name { pointer-events: auto; position: absolute; left: 4px; right: 4px; top: 4px; display: block; padding: 10px 10px 0; text-align: left; font: inherit; color: var(--ink); background: none; border: 0; cursor: pointer; }
 .undo-rect-frame { display: block; font-size: 15px; line-height: 19px; font-weight: 500; }
+.undo-rect-row { display: block; white-space: nowrap; }
 .undo-rect-count { display: block; font-size: 13px; line-height: 18px; font-variant-numeric: tabular-nums lining-nums; }
 .undo-rect-name:hover .undo-rect-frame, .undo-rect.is-lit .undo-rect-frame { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 3px; }
 .undo-sq { position: absolute; padding: 0; border: 0; border-radius: 3px; cursor: pointer; transition: background-color 160ms ease-out, box-shadow 160ms ease-out; }
 .undo-sq:focus-visible { outline: none; box-shadow: 0 0 0 3px var(--ring); z-index: 2; }
-.t-world { background-color: #234C8A; }
+.t-world { background-color: #20467E; }
 .t-money { background-color: #EDBA42; }
-.t-land { background-color: #3A8C5A; }
-.t-people { background-color: #3E1238; }
-.t-gov { background-color: #E57B5E; }
-.undo-sq.is-tint.t-world { background-color: #CAD4E3; }
+.t-land { background-color: #347E51; }
+.t-people { background-color: #351030; }
+.t-gov { background-color: #E67F63; }
+.undo-sq.is-tint.t-world { background-color: #C9D3E0; }
 .undo-sq.is-tint.t-money { background-color: #F7E2B0; }
-.undo-sq.is-tint.t-land { background-color: #D0E3D7; }
-.undo-sq.is-tint.t-people { background-color: #D1C6CF; }
-.undo-sq.is-tint.t-gov { background-color: #F9DFD8; }
+.undo-sq.is-tint.t-land { background-color: #CEE0D5; }
+.undo-sq.is-tint.t-people { background-color: #CFC6CD; }
+.undo-sq.is-tint.t-gov { background-color: #F9E0DA; }
 .undo-sq.is-lit { box-shadow: inset 0 0 0 2px var(--ink); }
 /* Signed: hollow, white inside with a navy edge, so it differs by shape from every theme square. */
 .undo-sq.is-signed { background-color: #FFFFFF; box-shadow: inset 0 0 0 2px #0F1B2D; }

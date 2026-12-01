@@ -22,6 +22,13 @@ export function writeSigned(ids: string[] | null) {
   }
 }
 
+/** A tile's count line: "Signed, N actions" once every action in its order is signed, so the hollow
+ *  squares read as done in words too (UNDOAREA1, 2026-11-30); the plain count otherwise. */
+export function tileCountLine(n: number, done: number): string {
+  const count = `${n} ${n === 1 ? 'action' : 'actions'}`;
+  return n > 0 && done >= n ? `Signed, ${count}` : count;
+}
+
 export function safeId(id: string): string {
   return id.replace(/[^\w-]/g, '_');
 }

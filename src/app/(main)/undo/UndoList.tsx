@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties } from 'react';
 import { COPY } from '@/lib/undo/copy';
 import { track } from '@/lib/track';
-import { cellAt, fieldBlocks, treeLayout, TREE_DESKTOP, TREE_PHONE } from '@/lib/undo/field';
+import { cellAt, fieldBlocks, treeLayout, TREE_DESKTOP, TREE_PHONE, type TextWidth } from '@/lib/undo/field';
 import { forwardOrderText } from '@/lib/undo/forward-text';
 import type { ForwardOrderView } from '@/lib/undo/forward-text';
 import { isPenInForce } from '@/lib/undo/sections';
@@ -70,8 +70,38 @@ export default function UndoList({
     return () => obs.disconnect();
   }, []);
 
+  // The names are wrapped on the page font's real widths, measured once the font has loaded, so a
+  // band's label height matches what the browser draws (UNDOAREA1 round 2). Until then, and on the
+  // server, the layout uses its character estimate.
+  const [textWidth, setTextWidth] = useState<TextWidth | undefined>(undefined);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof document === 'undefined' || !document.fonts) return;
+    let live = true;
+    document.fonts.ready.then(() => {
+      if (!live) return;
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) return;
+      const family = getComputedStyle(el).fontFamily;
+      const cache = new Map<string, number>();
+      setTextWidth(() => (text: string, size: number, weight: 400 | 500) => {
+        const key = `${weight} ${size} ${text}`;
+        let w = cache.get(key);
+        if (w === undefined) {
+          ctx.font = `${weight} ${size}px ${family}`;
+          w = ctx.measureText(text).width;
+          cache.set(key, w);
+        }
+        return w;
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const phone = width < PHONE_BELOW;
-  const opts = phone ? TREE_PHONE : TREE_DESKTOP;
+  const opts = useMemo(() => ({ ...(phone ? TREE_PHONE : TREE_DESKTOP), textWidth }), [phone, textWidth]);
 
   const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const standing = useMemo(() => rows.filter(isPenInForce), [rows]);
@@ -104,29 +134,18 @@ export default function UndoList({
     [blocks, themeOf, rowById],
   );
   const layout = useMemo(() => treeLayout(sorted, width, opts), [sorted, width, opts]);
-  // The layout reserves room for the name by a word-wrap estimate; once drawn, each name is measured
-  // and its squares move up to sit right under it, so any slack falls at the tile's foot only.
-  const [labelH, setLabelH] = useState<Record<string, number>>({});
-  useLayoutEffect(() => {
-    const got: Record<string, number> = {};
-    boxRef.current?.querySelectorAll<HTMLElement>('.undo-rect-name[data-order]').forEach((el) => {
-      got[el.dataset.order!] = el.offsetHeight - opts.pad + 4;
-    });
-    // Measuring the drawn names must wait for them to draw, so this setState in a layout effect is deliberate.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLabelH(got);
-  }, [layout, opts]);
+  // Each tile's squares fill column by column from under its band's label to its foot (UNDOAREA1);
+  // a name shorter than its band's is broken to the band's lines, so no white sits over the squares.
   const squares = useMemo<PlacedSquare[]>(() => {
     const out: PlacedSquare[] = [];
     for (const r of layout.rects) {
-      const lift = Math.max(0, r.labelH - (labelH[r.id] ?? r.labelH));
       r.ids.forEach((id, k) => {
         const at = cellAt(r, k, opts);
-        out.push({ id, title: rowById.get(id)?.title ?? id, theme: themeOf.get(id) ?? 'gov', order: r.id, x: r.x + at.x, y: r.y + at.y - lift });
+        out.push({ id, title: rowById.get(id)?.title ?? id, theme: themeOf.get(id) ?? 'gov', order: r.id, x: r.x + at.x, y: r.y + at.y, size: r.cell });
       });
     }
     return out;
-  }, [layout, opts, rowById, themeOf, labelH]);
+  }, [layout, opts, rowById, themeOf]);
   const squareById = useMemo(() => new Map(squares.map((s, i) => [s.id, { s, i }])), [squares]);
 
   // The chips count the squares by theme, so the key always adds up to the tree.
@@ -211,11 +230,12 @@ export default function UndoList({
     const at = squareById.get(id);
     if (!at) return;
     const rect = layout.rects.find((r) => r.id === at.s.order);
-    const step = d === 'left' ? -1 : d === 'right' ? 1 : (d === 'up' ? -1 : 1) * (rect?.cols ?? 1);
+    // Squares run column by column inside a tile: up and down step one, left and right a column.
+    const step = d === 'up' ? -1 : d === 'down' ? 1 : (d === 'left' ? -1 : 1) * (rect?.rows ?? 1);
     let i = at.i + step;
-    if (d === 'up' || d === 'down') {
+    if (d === 'left' || d === 'right') {
       const sameRect = squares[i]?.order === at.s.order;
-      if (!sameRect) i = at.i + (d === 'up' ? -1 : 1);
+      if (!sameRect) i = at.i + (d === 'left' ? -1 : 1);
     }
     const next = squares[Math.max(0, Math.min(squares.length - 1, i))];
     if (next) {
@@ -264,7 +284,7 @@ export default function UndoList({
     const anchorY = me ? me.y : rect.y;
     const top = Math.max(0, Math.min(layout.height - h, anchorY - 24));
     const lit = squares.filter((s) => s.order === litOrder);
-    const cover = (left: number) => lit.filter((s) => s.x + layout.cell > left && s.x < left + POP_W && s.y + layout.cell > top && s.y < top + h).length;
+    const cover = (left: number) => lit.filter((s) => s.x + s.size > left && s.x < left + POP_W && s.y + s.size > top && s.y < top + h).length;
     const spots = [rect.x + rect.w + 4, rect.x - POP_W - 4, rect.x + rect.w - POP_W]
       .map((l) => Math.max(0, Math.min(layout.width - POP_W, l)))
       .map((left) => ({ left, n: cover(left), far: Math.abs(left - (me ? me.x : rect.x)) }));

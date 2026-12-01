@@ -5,6 +5,7 @@ import type { KeyboardEvent, MouseEvent, ReactNode, RefObject } from 'react';
 import { COPY } from '@/lib/undo/copy';
 import type { TreeLayout } from '@/lib/undo/field';
 import type { ThemeKey } from '@/lib/undo/themes';
+import { tileCountLine } from './signed';
 
 /** One square of the tree, placed: its action, theme, order and where it sits in the tree. */
 export interface PlacedSquare {
@@ -14,12 +15,15 @@ export interface PlacedSquare {
   order: string;
   x: number;
   y: number;
+  /** Side in px: one size within a band of tiles, within a few px of it across the tree. */
+  size: number;
 }
 
-// The tree of lit squares: one rectangle per signing order, one square per executive action, all
-// squares one size. A square opens its action; a rectangle's name opens its order. A tap in the
-// gaps snaps to the nearest square, so a 12px square on a phone still answers a thumb. Divs and
-// buttons only: no chart library, no SVG.
+// The tree of lit squares: one rectangle per signing order, one square per executive action, the
+// rectangle's area in proportion to its count (UNDOAREA1). A square opens its action; a rectangle's
+// name opens its order, and its count line says "Signed" once the whole order is. A tap in the gaps
+// snaps to the nearest square, so a small square on a phone still answers a thumb. Divs and buttons
+// only: no chart library, no SVG.
 export default function TreeOfSquares({
   layout,
   squares,
@@ -50,7 +54,6 @@ export default function TreeOfSquares({
   onMove: (id: string, dir: 'left' | 'right' | 'up' | 'down') => void;
   children?: ReactNode;
 }) {
-  const { cell } = layout;
   // A press focuses a button before its click lands; that focus must not open what the click will.
   const pressing = useRef(false);
 
@@ -65,15 +68,15 @@ export default function TreeOfSquares({
     let best: PlacedSquare | null = null;
     let bestD = Infinity;
     for (const s of squares) {
-      const dx = px - (s.x + cell / 2);
-      const dy = py - (s.y + cell / 2);
+      const dx = px - (s.x + s.size / 2);
+      const dy = py - (s.y + s.size / 2);
       const d = dx * dx + dy * dy;
       if (d < bestD) {
         bestD = d;
         best = s;
       }
     }
-    if (best && Math.sqrt(bestD) <= Math.max(22, cell)) onOpen(best.id);
+    if (best && Math.sqrt(bestD) <= Math.max(22, best.size)) onOpen(best.id);
   }
 
   function key(e: KeyboardEvent<HTMLButtonElement>, id: string) {
@@ -108,8 +111,10 @@ export default function TreeOfSquares({
               aria-label={COPY.tree.rect(r.frame, r.ids.length, done)}
               onClick={() => onOrder(r.id)}
             >
-              <span className="undo-rect-frame">{r.frame}</span>
-              <span className="undo-rect-count">{COPY.tree.count(r.ids.length)}</span>
+              <span className="undo-rect-frame">
+                {r.nameRows ? r.nameRows.map((row, i) => <span key={i} className="undo-rect-row">{row}</span>) : r.frame}
+              </span>
+              <span className="undo-rect-count">{tileCountLine(r.ids.length, done)}</span>
             </button>
           </div>
         );
@@ -126,7 +131,7 @@ export default function TreeOfSquares({
             type="button"
             data-id={s.id}
             className={`undo-sq t-${s.theme}${on ? ' is-signed' : ''}${tint ? ' is-tint' : ''}${lit ? ' is-lit' : ''}${s.id === open ? ' is-me' : ''}`}
-            style={{ left: s.x, top: s.y, width: cell, height: cell }}
+            style={{ left: s.x, top: s.y, width: s.size, height: s.size }}
             tabIndex={s.id === focusId ? 0 : -1}
             aria-label={s.title}
             aria-expanded={s.id === open}

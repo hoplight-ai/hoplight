@@ -841,26 +841,69 @@ test('nameLines wraps by whole words at the estimate width', () => {
 // The real orders' sizes and frames, so the layout is pinned on the shape the page draws.
 const REAL = forwardData.map((o, i) => ({ id: o.id, n: i + 1, title: o.title, frame: o.frame, issues: o.issues, ids: Array.from({ length: [25, 13, 18, 29, 35, 81, 13, 7, 10, 16, 11, 6, 11][i] ?? 5 }, (_, k) => `${o.id}-${k}`) }));
 
-for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 376, TREE_PHONE]]) {
-  test(`the tree at ${label}: every square in one rectangle, all one size, inside its rectangle, no sliver, every name held`, () => {
+for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 368, TREE_PHONE]]) {
+  test(`the tree at ${label}: every square in one rectangle, one size per band, inside its rectangle, no sliver, every name held`, () => {
     const L = treeLayout(REAL, width, opts);
     assert.equal(L.rects.length, REAL.length, 'one rectangle per order');
     const ids = L.rects.flatMap((r) => r.ids);
     assert.equal(ids.length, REAL.reduce((s, b) => s + b.ids.length, 0), 'the squares are the count');
     assert.equal(new Set(ids).size, ids.length, 'no square twice');
-    assert.equal(L.cell, opts.cell, 'one square size across the whole tree');
+    assert.equal(L.cell, opts.cell, 'the base square size');
+    // One square size inside a band of tiles, and every band within its scale range of the base
+    // (UNDOAREA1: a band's squares settle on the size at which the band fills the width exactly).
+    for (const r of L.rects) {
+      assert.ok(r.cell >= opts.cell * opts.minScale - 0.01 && r.cell <= opts.cell * opts.maxScale + 0.01, `${r.id}: square ${r.cell.toFixed(1)}px is out of range`);
+      for (const q of L.rects) if (Math.abs(q.y - r.y) < 0.01) assert.ok(Math.abs(q.cell - r.cell) < 0.01, `${r.id} and ${q.id} share a band and a square size`);
+    }
     for (const r of L.rects) {
       assert.ok(r.x >= -0.5 && r.y >= -0.5 && r.x + r.w <= width + 0.5 && r.y + r.h <= L.height + 0.5, `${r.id} inside the tree`);
       assert.ok(r.w >= opts.minW - 0.5, `${r.id} is ${Math.round(r.w)}px wide, a sliver`);
       assert.ok(Math.max(r.w / r.h, r.h / r.w) <= 4, `${r.id} is ${Math.round(r.w)} by ${Math.round(r.h)}, a sliver`);
       const last = cellAt(r, r.ids.length - 1, opts);
-      assert.ok(last.x + opts.cell <= r.w - opts.gutter / 2 - opts.pad + 0.5, `${r.id}: squares run past its right edge`);
-      assert.ok(last.y + opts.cell <= r.h - opts.gutter / 2 - opts.pad + 0.5, `${r.id}: squares run past its bottom edge`);
+      assert.ok(last.x + r.cell <= r.w - opts.gutter / 2 - opts.pad + 0.5, `${r.id}: squares run past its right edge`);
+      assert.ok(last.y + r.cell <= r.h - opts.gutter / 2 - opts.pad + 0.5, `${r.id}: squares run past its bottom edge`);
       assert.ok(r.labelH >= opts.nameLine + opts.countLine, `${r.id} keeps room for its name and count`);
     }
     // Squares never overlap: their positions are unique across the tree.
     const at = new Set(L.rects.flatMap((r) => r.ids.map((_, k) => { const c = cellAt(r, k, opts); return `${Math.round(r.x + c.x)},${Math.round(r.y + c.y)}`; })));
     assert.equal(at.size, ids.length, 'no two squares in one place');
+  });
+}
+
+// UNDOAREA1 (2026-11-30): a tile's area follows its count. The last design review found the
+// smallest orders drawn about 3.7 times too large by area and an empty band at every tile's foot.
+// Area share over count share, from the packing itself; a tile may run over only where its name
+// needs the room (the ceiling below), and every tile's squares reach its foot.
+const AREA_CEILING = { 1440: 1.4, 390: 2.1 };
+for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 368, TREE_PHONE]]) {
+  test(`the tree at ${label}: each tile's area follows its count, and its squares reach its foot`, () => {
+    const L = treeLayout(REAL, width, opts);
+    const total = REAL.reduce((s, b) => s + b.ids.length, 0);
+    const area = L.rects.reduce((s, r) => s + r.w * r.h, 0);
+    assert.ok(Math.abs(area - L.width * L.height) < 1, 'the tiles fill the tree with no hole');
+    const ratios = L.rects.map((r) => ((r.w * r.h) / area) / (r.ids.length / total));
+    const worst = Math.max(...ratios.map((q) => Math.max(q, 1 / q)));
+    assert.ok(worst <= AREA_CEILING[label], `largest area-share over count-share ratio is ${worst.toFixed(2)}, over ${AREA_CEILING[label]}`);
+    for (const r of L.rects) {
+      // The lowest square in the tile sits on its inner foot, so no empty band runs under the squares.
+      const lowest = Math.max(...r.ids.map((_, k) => cellAt(r, k, opts).y));
+      const size = r.cell ?? opts.cell;
+      const foot = r.h - opts.gutter / 2 - opts.pad;
+      assert.ok(Math.abs(lowest + size - foot) <= 1, `${r.id}: ${Math.round(foot - lowest - size)}px of empty band at its foot`);
+    }
+    // UNDOAREA1 round 2 (2026-12-01): the reviewer found the empty band moved under the count line,
+    // because a band's label height is its longest name and a one-line name beside a two-line one
+    // left a line of white. Every tile's own label must fill the band's label height.
+    for (const r of L.rects) {
+      const inner = r.w - opts.gutter - 2 * opts.pad;
+      const lines = r.nameRows ? r.nameRows.length : nameLines(r.frame, inner, opts.nameSize);
+      const own = lines * opts.nameLine + opts.countLine + 4;
+      assert.ok(Math.abs(own - r.labelH) < 0.5, `${r.id}: ${Math.round(r.labelH - own)}px of white under its count line`);
+      if (r.nameRows) {
+        assert.equal(r.nameRows.join(' '), r.frame, `${r.id}: the broken name keeps every word in order`);
+        for (const row of r.nameRows) assert.equal(nameLines(row, inner, opts.nameSize), 1, `${r.id}: "${row}" fits its line`);
+      }
+    }
   });
 }
 
@@ -870,16 +913,18 @@ test('the five themes: every issue key in exactly one theme, five hues, tints of
   assert.deepEqual([...seen].sort(), [...ISSUE_KEYS].sort(), 'every issue key is in a theme and none is in two');
   assert.equal(new Set(seen).size, seen.length);
   assert.deepEqual(THEMES.map((t) => [t.key, t.name, t.hex]), [
-    ['world', 'The world', '#234C8A'],
+    ['world', 'The world', '#20467E'],
     ['money', 'Money and work', '#EDBA42'],
-    ['land', 'Health, land and science', '#3A8C5A'],
-    ['people', 'Who counts', '#3E1238'],
-    ['gov', 'Government and safety', '#E57B5E'],
+    ['land', 'Health, land and science', '#347E51'],
+    ['people', 'Who counts', '#351030'],
+    ['gov', 'Government and safety', '#E67F63'],
   ]);
-  // Five grey steps about evenly spread (35, 71, 110, 151, 188), at least 33 apart: who counts darkest,
-  // then the world, health, government, money.
+  // Five grey steps (31, 65, 99, 155, 188), at least 33 apart: who counts darkest, then the world,
+  // health, government, money. Health and government sit 56 apart (UNDOAREA1, 2026-11-30: they read as one
+  // grey in mixed tiles at 41), about 15 more than before, so the other steps close to 33 or 34.
   const greys = ['people', 'world', 'land', 'gov', 'money'].map((k) => greyOf(THEME_BY_KEY[k].hex));
   for (let i = 1; i < greys.length; i++) assert.ok(greys[i] - greys[i - 1] >= 33, `grey steps ${greys.join(', ')} are 33 apart`);
+  assert.ok(greyOf(THEME_BY_KEY.gov.hex) - greyOf(THEME_BY_KEY.land.hex) >= 55, 'health and government read apart in grey');
   // A signed square is hollow: white inside, a navy edge. It differs from every theme square by
   // shape, so it survives grayscale and colour blindness; its edge is far from the money gold in grey.
   assert.equal(SIGNED, '#FFFFFF');
@@ -892,7 +937,7 @@ test('the five themes: every issue key in exactly one theme, five hues, tints of
   assert.equal(tintOf('#FFFFFF', 0.24), '#FFFFFF');
   // The page's CSS carries each hue and its tint, never a grey.
   const css = readFileSync(join(ROOT, 'src/app/globals.css'), 'utf8');
-  assert.deepEqual(greys, [35, 71, 110, 151, 188]);
+  assert.deepEqual(greys, [31, 65, 99, 155, 188]);
   // A tile is white, marked by the line-card edge, never a tint (grey is for table rules only).
   assert.ok(/\.undo-rect \{[^}]*\}/.test(css) && !/\.undo-rect \{[^}]*background/.test(css), 'a tile has no ground');
   assert.ok(css.includes('.undo-rect::before { content: ""; position: absolute; inset: 4px; border: 1px solid var(--line-card);'), 'a tile is marked by the line-card edge');

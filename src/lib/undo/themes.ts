@@ -27,9 +27,10 @@ export function tintOf(hex: string, a: number): string {
 
 // The tint is 24 percent of the hue; gold's is 42 percent, because a paler gold reads as cream and
 // the site refuses a cream ground (scripts/no-cream-test.mjs: a warm tint lighter than 85 percent).
-// The five hues sit on five grey steps about evenly spread (Rec. 601 luma 35, 71, 110, 151, 188;
-// round three of UNDOTREE1, 2026-11-18), so the tree still reads in grayscale: who counts darkest,
-// money lightest.
+// The five hues sit on five grey steps (Rec. 601 luma 31, 65, 99, 155, 188), so the tree still reads
+// in grayscale: who counts darkest, money lightest. Health and government sit 56 apart, the widest
+// step, because at 41 they read as one grey in mixed tiles (UNDOAREA1, 2026-11-30; was 35, 71, 110,
+// 151, 188 from round three of UNDOTREE1); every other step is 33 or 34.
 const T = (key: ThemeKey, name: string, hex: string, issues: IssueKey[], a = 0.24): Theme => ({ key, name, hex, tint: tintOf(hex, a), issues });
 
 /** A signed square is hollow: white inside with a 2px navy edge (round three of UNDOTREE1,
@@ -47,11 +48,11 @@ export function greyOf(hex: string): number {
 }
 
 export const THEMES: Theme[] = [
-  T('world', 'The world', '#234C8A', ['allies']),
+  T('world', 'The world', '#20467E', ['allies']),
   T('money', 'Money and work', '#EDBA42', ['prices', 'paycheck', 'farms-rural'], 0.42),
-  T('land', 'Health, land and science', '#3A8C5A', ['health', 'air-water', 'science']),
-  T('people', 'Who counts', '#3E1238', ['immigrants', 'equal-treatment', 'women', 'lgbtq']),
-  T('gov', 'Government and safety', '#E57B5E', ['government-works', 'checks-on-power', 'public-safety', 'veterans', 'schools']),
+  T('land', 'Health, land and science', '#347E51', ['health', 'air-water', 'science']),
+  T('people', 'Who counts', '#351030', ['immigrants', 'equal-treatment', 'women', 'lgbtq']),
+  T('gov', 'Government and safety', '#E67F63', ['government-works', 'checks-on-power', 'public-safety', 'veterans', 'schools']),
 ];
 
 export const THEME_BY_KEY: Record<ThemeKey, Theme> = Object.fromEntries(THEMES.map((t) => [t.key, t])) as Record<ThemeKey, Theme>;
