@@ -339,7 +339,8 @@ test('round 3, built pages: rows first, one count form on every rectangle, no it
   assert.doesNotMatch(text(undo), /Withdrawals/);
   const rects = (undo.match(/class="undo-rect[ "]/g) ?? []).length;
   const counts = (undo.match(/undo-rect-count">\d+ actions?</g) ?? []).length;
-  const names = (undo.match(/undo-rect-frame">[^<]+</g) ?? []).length;
+  // A name broken to its band's lines (UNDOAREA1 round 2) starts with its first line's span.
+  const names = (undo.match(/undo-rect-frame">(?:<span class="undo-rect-row">)?[^<]+</g) ?? []).length;
   assert.ok(rects >= 13, 'thirteen rectangles');
   assert.equal(counts, rects, 'each rectangle says its count in one form');
   assert.equal(names, rects, 'each rectangle carries its frame name');

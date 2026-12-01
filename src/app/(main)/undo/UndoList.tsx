@@ -4,7 +4,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { CSSProperties } from 'react';
 import { COPY } from '@/lib/undo/copy';
 import { track } from '@/lib/track';
-import { cellAt, fieldBlocks, treeLayout, TREE_DESKTOP, TREE_PHONE } from '@/lib/undo/field';
+import { cellAt, fieldBlocks, treeLayout, TREE_DESKTOP, TREE_PHONE, type TextWidth } from '@/lib/undo/field';
 import { forwardOrderText } from '@/lib/undo/forward-text';
 import type { ForwardOrderView } from '@/lib/undo/forward-text';
 import { isPenInForce } from '@/lib/undo/sections';
@@ -70,8 +70,38 @@ export default function UndoList({
     return () => obs.disconnect();
   }, []);
 
+  // The names are wrapped on the page font's real widths, measured once the font has loaded, so a
+  // band's label height matches what the browser draws (UNDOAREA1 round 2). Until then, and on the
+  // server, the layout uses its character estimate.
+  const [textWidth, setTextWidth] = useState<TextWidth | undefined>(undefined);
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el || typeof document === 'undefined' || !document.fonts) return;
+    let live = true;
+    document.fonts.ready.then(() => {
+      if (!live) return;
+      const ctx = document.createElement('canvas').getContext('2d');
+      if (!ctx) return;
+      const family = getComputedStyle(el).fontFamily;
+      const cache = new Map<string, number>();
+      setTextWidth(() => (text: string, size: number, weight: 400 | 500) => {
+        const key = `${weight} ${size} ${text}`;
+        let w = cache.get(key);
+        if (w === undefined) {
+          ctx.font = `${weight} ${size}px ${family}`;
+          w = ctx.measureText(text).width;
+          cache.set(key, w);
+        }
+        return w;
+      });
+    });
+    return () => {
+      live = false;
+    };
+  }, []);
+
   const phone = width < PHONE_BELOW;
-  const opts = phone ? TREE_PHONE : TREE_DESKTOP;
+  const opts = useMemo(() => ({ ...(phone ? TREE_PHONE : TREE_DESKTOP), textWidth }), [phone, textWidth]);
 
   const rowById = useMemo(() => new Map(rows.map((r) => [r.id, r])), [rows]);
   const standing = useMemo(() => rows.filter(isPenInForce), [rows]);
@@ -104,9 +134,8 @@ export default function UndoList({
     [blocks, themeOf, rowById],
   );
   const layout = useMemo(() => treeLayout(sorted, width, opts), [sorted, width, opts]);
-  // Each tile's squares fill column by column from under its band's name line to its foot
-  // (UNDOAREA1), so the name estimate's slack sits between the count line and the squares, never
-  // under them.
+  // Each tile's squares fill column by column from under its band's label to its foot (UNDOAREA1);
+  // a name shorter than its band's is broken to the band's lines, so no white sits over the squares.
   const squares = useMemo<PlacedSquare[]>(() => {
     const out: PlacedSquare[] = [];
     for (const r of layout.rects) {

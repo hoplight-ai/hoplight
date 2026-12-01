@@ -126,14 +126,40 @@ export interface TreeOptions {
   /** How far a band's squares may shrink or grow from cell so the band fills the width exactly. */
   minScale: number;
   maxScale: number;
+  /** The page's own text width in px (the browser measures it in the page font); without it the
+   *  layout uses the character estimate below, as it does on the server and in the tests. */
+  textWidth?: TextWidth;
 }
+
+/** Width in px of a run of text at a font size, in the name's weight (500) or the count's (400). */
+export type TextWidth = (text: string, size: number, weight: 400 | 500) => number;
 
 export const TREE_DESKTOP: TreeOptions = { cell: 34, gap: 4, gutter: 8, pad: 10, nameSize: 15, nameLine: 19, countSize: 13, countLine: 18, minW: 128, minScale: 0.88, maxScale: 1.15 };
 export const TREE_PHONE: TreeOptions = { cell: 16, gap: 2, gutter: 6, pad: 6, nameSize: 13, nameLine: 16, countSize: 13, countLine: 16, minW: 92, minScale: 0.85, maxScale: 1.2 };
 
 /** How many lines a name wraps to in a given width: greedy by word, at a conservative Inter width
  *  of 0.58em a character (the bold name runs about 0.55em). */
-export function nameLines(name: string, width: number, size: number): number {
+export function nameLines(name: string, width: number, size: number, textWidth?: TextWidth): number {
+  if (textWidth) {
+    // Greedy by word on the measured widths, as the browser wraps; 1px of slack for rounding.
+    const space = textWidth(' ', size, 500);
+    let lines = 1;
+    let used = -1;
+    for (const word of name.split(/\s+/)) {
+      const w = textWidth(word, size, 500);
+      if (used < 0) used = w;
+      else if (used + space + w <= width - 1) used += space + w;
+      else {
+        lines += 1;
+        used = w;
+      }
+      while (used > width - 1) {
+        lines += 1;
+        used -= width;
+      }
+    }
+    return lines;
+  }
   const per = Math.max(1, Math.floor(width / (size * 0.58)));
   let lines = 1;
   let used = 0;
@@ -164,6 +190,10 @@ export interface TreeRect extends Box {
   rows: number;
   /** Height the name and count take at the top of the rectangle, the same across its band. */
   labelH: number;
+  /** The name broken into the band's number of lines, set only where the name alone would take
+   *  fewer, so every label in a band is one height and no line of white sits over the squares
+   *  (UNDOAREA1 round 2). Undefined: the name wraps on its own. */
+  nameRows?: string[];
   /** This tile's square side and the space between squares (one pair per band). */
   cell: number;
   gap: number;
@@ -192,6 +222,9 @@ interface Band {
   cell: number;
   gap: number;
   labelH: number;
+  lines: number;
+  /** How many names in the band are broken to its lines though they would take fewer. */
+  forced: number;
   h: number;
   /** Area per action of each tile. */
   per: number[];
@@ -224,12 +257,43 @@ function bandAt(tiles: readonly Tile[], rows: number, width: number, o: TreeOpti
   const gap = (o.gap * p) / pitch0;
   const widths = tiles.map((t) => Math.max(Math.ceil(t.n / rows) * p - gap + chrome, t.nameW));
   widths[widths.length - 1] += width - widths.reduce((s, w) => s + w, 0);
-  const lines = Math.max(...tiles.map((t, i) => nameLines(t.b.frame, widths[i] - chrome, o.nameSize)));
+  const each = tiles.map((t, i) => nameLines(t.b.frame, widths[i] - chrome, o.nameSize, o.textWidth));
+  const lines = Math.max(...each);
   const labelH = lines * o.nameLine + o.countLine + 4;
   const h = chrome + labelH + rows * p - gap;
   // No sliver: a tile wider or taller than four to one is refused.
   if (widths.some((w) => Math.max(w / h, h / w) > 4)) return null;
-  return { tiles: [...tiles], widths, rows, cell: p - gap, gap, labelH, h, per: tiles.map((t, i) => (widths[i] * h) / t.n) };
+  return { tiles: [...tiles], widths, rows, cell: p - gap, gap, labelH, lines, forced: each.filter((l) => l < lines).length, h, per: tiles.map((t, i) => (widths[i] * h) / t.n) };
+}
+
+/** A name broken by whole words into k lines as even in width as the words allow (the widest line
+ *  as narrow as it can be), for a tile whose name would otherwise take fewer lines than its band's.
+ *  With fewer words than lines it returns one word a line. */
+export function splitName(name: string, k: number, size: number, textWidth?: TextWidth): string[] {
+  const words = name.split(/\s+/);
+  if (words.length <= k) return words;
+  const wid = (s: string) => (textWidth ? textWidth(s, size, 500) : s.length * size * 0.58);
+  // f[i][j]: the best widest line for the first i words in j lines, with where line j began.
+  const f: { worst: number; from: number }[][] = Array.from({ length: words.length + 1 }, () => Array(k + 1).fill(null));
+  f[0][0] = { worst: 0, from: 0 };
+  for (let i = 1; i <= words.length; i++) {
+    for (let j = 1; j <= Math.min(i, k); j++) {
+      for (let a = j - 1; a < i; a++) {
+        const prev = f[a][j - 1];
+        if (!prev) continue;
+        const worst = Math.max(prev.worst, wid(words.slice(a, i).join(' ')));
+        if (!f[i][j] || worst < f[i][j].worst) f[i][j] = { worst, from: a };
+      }
+    }
+  }
+  const out: string[] = [];
+  let i = words.length;
+  for (let j = k; j > 0; j--) {
+    const a = f[i][j].from;
+    out.unshift(words.slice(a, i).join(' '));
+    i = a;
+  }
+  return out;
 }
 
 /** A small seeded shuffle, so the packing is the same on every load and every test run. */
@@ -250,9 +314,26 @@ function shuffled<T>(list: readonly T[], seed: number): T[] {
   return out;
 }
 
+/** A split within this much of the most even one wins if it breaks fewer names to fit their band. */
+const WHOLE_NAMES = 1.03;
+
+interface Split {
+  bands: Band[];
+  spread: number;
+  /** Names broken to their band's lines across the split. */
+  forced: number;
+}
+
+/** Whether split a beats b: more even by the factor `by`, or nearly as even with fewer broken names. */
+function better(a: Split, b: Split, by: number): boolean {
+  if (a.forced < b.forced) return a.spread <= b.spread * WHOLE_NAMES;
+  if (a.forced > b.forced) return a.spread * WHOLE_NAMES < b.spread * by;
+  return a.spread < b.spread * by - 1e-9;
+}
+
 /** The best split of one tile order into bands: every band a run of the order, each tile's area per
  *  action as close to one value as the names allow. Scored by the widest spread of area per action. */
-function bestSplit(order: readonly Tile[], width: number, o: TreeOptions): { bands: Band[]; spread: number } | null {
+function bestSplit(order: readonly Tile[], width: number, o: TreeOptions): Split | null {
   const N = order.length;
   const options: Band[][][] = Array.from({ length: N }, () => Array.from({ length: N + 1 }, () => []));
   let lo = Infinity;
@@ -274,7 +355,7 @@ function bestSplit(order: readonly Tile[], width: number, o: TreeOptions): { ban
   }
   if (!Number.isFinite(lo)) return null;
   // For a target area per action c, the split that keeps every tile closest to c; the best c wins.
-  let best: { bands: Band[]; spread: number } | null = null;
+  let best: Split | null = null;
   const steps = 80;
   for (let s = 0; s <= steps; s++) {
     const c = Math.exp(Math.log(lo) + ((Math.log(hi) - Math.log(lo)) * s) / steps);
@@ -294,7 +375,9 @@ function bestSplit(order: readonly Tile[], width: number, o: TreeOptions): { ban
     if (!done) continue;
     const per = done.bands.flatMap((b) => b.per);
     const spread = Math.max(...per) / Math.min(...per);
-    if (!best || spread < best.spread - 1e-9) best = { bands: done.bands, spread };
+    const forced = done.bands.reduce((s, b) => s + b.forced, 0);
+    const got = { bands: done.bands, spread, forced };
+    if (!best || better(got, best, 1)) best = got;
   }
   return best;
 }
@@ -313,15 +396,15 @@ export function treeLayout(blocks: readonly FieldBlock[], width: number, o: Tree
     .sort((p, q) => q.n - p.n || p.i - q.i)
     .map(({ b, n }) => {
       let w = o.minW;
-      const countW = countText(n).length * o.countSize * 0.56;
-      while (w < width && (nameLines(b.frame, w - chrome, o.nameSize) > 2 || countW > w - chrome)) w += 2;
+      const countW = o.textWidth ? o.textWidth(countText(n), o.countSize, 400) + 1 : countText(n).length * o.countSize * 0.56;
+      while (w < width && (nameLines(b.frame, w - chrome, o.nameSize, o.textWidth) > 2 || countW > w - chrome)) w += 2;
       return { b, n, nameW: Math.min(w, width) };
     });
   let best = bestSplit(tiles, width, o);
   // The largest-first order keeps its place unless a seeded order is clearly more even.
   for (let seed = 1; seed <= 40; seed++) {
     const got = bestSplit(shuffled(tiles, seed), width, o);
-    if (got && (!best || got.spread < best.spread * 0.92)) best = got;
+    if (got && (!best || better(got, best, 0.92))) best = got;
   }
   if (!best) {
     // Nothing fits the scale range: one tile per band at the base size, so every square still draws.
@@ -330,7 +413,7 @@ export function treeLayout(blocks: readonly FieldBlock[], width: number, o: Tree
     const rects: TreeRect[] = tiles.map((t) => {
       const cols = Math.max(1, Math.floor((width - chrome + o.gap) / pitch));
       const rows = Math.ceil(t.n / cols);
-      const labelH = nameLines(t.b.frame, width - chrome, o.nameSize) * o.nameLine + o.countLine + 4;
+      const labelH = nameLines(t.b.frame, width - chrome, o.nameSize, o.textWidth) * o.nameLine + o.countLine + 4;
       const h = chrome + labelH + rows * pitch - o.gap;
       const r = { id: t.b.id, n: t.b.n, frame: t.b.frame, ids: t.b.ids, x: 0, y, w: width, h, cols, rows, labelH, cell: o.cell, gap: o.gap };
       y += h;
@@ -350,7 +433,9 @@ export function treeLayout(blocks: readonly FieldBlock[], width: number, o: Tree
     let x = 0;
     b.tiles.forEach((t, i) => {
       const w = i === b.tiles.length - 1 ? width - x : b.widths[i];
-      rects.push({ id: t.b.id, n: t.b.n, frame: t.b.frame, ids: t.b.ids, x, y, w, h: b.h, cols: Math.ceil(t.n / b.rows), rows: b.rows, labelH: b.labelH, cell: b.cell, gap: b.gap });
+      const own = nameLines(t.b.frame, w - chrome, o.nameSize, o.textWidth);
+      const nameRows = own < b.lines ? splitName(t.b.frame, b.lines, o.nameSize, o.textWidth) : undefined;
+      rects.push({ id: t.b.id, n: t.b.n, frame: t.b.frame, ids: t.b.ids, x, y, w, h: b.h, cols: Math.ceil(t.n / b.rows), rows: b.rows, labelH: b.labelH, ...(nameRows ? { nameRows } : {}), cell: b.cell, gap: b.gap });
       x += w;
     });
     y += b.h;

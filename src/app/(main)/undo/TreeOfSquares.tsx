@@ -111,7 +111,9 @@ export default function TreeOfSquares({
               aria-label={COPY.tree.rect(r.frame, r.ids.length, done)}
               onClick={() => onOrder(r.id)}
             >
-              <span className="undo-rect-frame">{r.frame}</span>
+              <span className="undo-rect-frame">
+                {r.nameRows ? r.nameRows.map((row, i) => <span key={i} className="undo-rect-row">{row}</span>) : r.frame}
+              </span>
               <span className="undo-rect-count">{tileCountLine(r.ids.length, done)}</span>
             </button>
           </div>

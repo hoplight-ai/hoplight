@@ -841,7 +841,7 @@ test('nameLines wraps by whole words at the estimate width', () => {
 // The real orders' sizes and frames, so the layout is pinned on the shape the page draws.
 const REAL = forwardData.map((o, i) => ({ id: o.id, n: i + 1, title: o.title, frame: o.frame, issues: o.issues, ids: Array.from({ length: [25, 13, 18, 29, 35, 81, 13, 7, 10, 16, 11, 6, 11][i] ?? 5 }, (_, k) => `${o.id}-${k}`) }));
 
-for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 376, TREE_PHONE]]) {
+for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 368, TREE_PHONE]]) {
   test(`the tree at ${label}: every square in one rectangle, one size per band, inside its rectangle, no sliver, every name held`, () => {
     const L = treeLayout(REAL, width, opts);
     assert.equal(L.rects.length, REAL.length, 'one rectangle per order');
@@ -875,7 +875,7 @@ for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 376, T
 // Area share over count share, from the packing itself; a tile may run over only where its name
 // needs the room (the ceiling below), and every tile's squares reach its foot.
 const AREA_CEILING = { 1440: 1.4, 390: 2.1 };
-for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 376, TREE_PHONE]]) {
+for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 368, TREE_PHONE]]) {
   test(`the tree at ${label}: each tile's area follows its count, and its squares reach its foot`, () => {
     const L = treeLayout(REAL, width, opts);
     const total = REAL.reduce((s, b) => s + b.ids.length, 0);
@@ -890,6 +890,19 @@ for (const [label, width, opts] of [['1440', 1276, TREE_DESKTOP], ['390', 376, T
       const size = r.cell ?? opts.cell;
       const foot = r.h - opts.gutter / 2 - opts.pad;
       assert.ok(Math.abs(lowest + size - foot) <= 1, `${r.id}: ${Math.round(foot - lowest - size)}px of empty band at its foot`);
+    }
+    // UNDOAREA1 round 2 (2026-12-01): the reviewer found the empty band moved under the count line,
+    // because a band's label height is its longest name and a one-line name beside a two-line one
+    // left a line of white. Every tile's own label must fill the band's label height.
+    for (const r of L.rects) {
+      const inner = r.w - opts.gutter - 2 * opts.pad;
+      const lines = r.nameRows ? r.nameRows.length : nameLines(r.frame, inner, opts.nameSize);
+      const own = lines * opts.nameLine + opts.countLine + 4;
+      assert.ok(Math.abs(own - r.labelH) < 0.5, `${r.id}: ${Math.round(r.labelH - own)}px of white under its count line`);
+      if (r.nameRows) {
+        assert.equal(r.nameRows.join(' '), r.frame, `${r.id}: the broken name keeps every word in order`);
+        for (const row of r.nameRows) assert.equal(nameLines(row, inner, opts.nameSize), 1, `${r.id}: "${row}" fits its line`);
+      }
     }
   });
 }
