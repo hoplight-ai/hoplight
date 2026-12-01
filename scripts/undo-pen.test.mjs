@@ -306,6 +306,13 @@ test('round 3: one unit, executive actions, everywhere; short sort labels; plain
   for (const [path, s] of copyStrings()) assert.doesNotMatch(s, /\bitems?\b/i, `${path}: ${s}`);
   assert.equal(COPY.tree.count(25), '25 actions', 'one form for every rectangle\'s count (UNDOTREE1)');
   assert.ok(COPY.tree.rect('Born here means American', 18, 2).includes('18 executive actions, 2 signed'));
+  // UNDOAREA1 (2026-11-30): a signed tile says so in words, so its hollow squares never read as unsigned.
+  const { tileCountLine } = await import('../src/app/(main)/undo/signed.ts');
+  assert.equal(tileCountLine(25, 0), '25 actions');
+  assert.equal(tileCountLine(25, 24), '25 actions', 'a tile part signed keeps the plain count');
+  assert.equal(tileCountLine(25, 25), 'Signed, 25 actions');
+  assert.equal(tileCountLine(1, 1), 'Signed, 1 action');
+  assert.match(read('src/app/(main)/undo/TreeOfSquares.tsx'), /\{tileCountLine\(r\.ids\.length, done\)\}/, 'the tile draws its count line from tileCountLine');
   for (const s of Object.values(COPY.sort)) assert.ok(s.length <= 8, `sort label "${s}" fits a phone`);
   assert.equal(ISSUE_BY_KEY.allies.label, 'Allies, treaties and aid');
   // Whit's own words, kept: "America isn't a Quitter" (2026-10-19, quoted in hoplight-site/CLAUDE.md).

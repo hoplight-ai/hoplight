@@ -104,29 +104,19 @@ export default function UndoList({
     [blocks, themeOf, rowById],
   );
   const layout = useMemo(() => treeLayout(sorted, width, opts), [sorted, width, opts]);
-  // The layout reserves room for the name by a word-wrap estimate; once drawn, each name is measured
-  // and its squares move up to sit right under it, so any slack falls at the tile's foot only.
-  const [labelH, setLabelH] = useState<Record<string, number>>({});
-  useLayoutEffect(() => {
-    const got: Record<string, number> = {};
-    boxRef.current?.querySelectorAll<HTMLElement>('.undo-rect-name[data-order]').forEach((el) => {
-      got[el.dataset.order!] = el.offsetHeight - opts.pad + 4;
-    });
-    // Measuring the drawn names must wait for them to draw, so this setState in a layout effect is deliberate.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLabelH(got);
-  }, [layout, opts]);
+  // Each tile's squares fill column by column from under its band's name line to its foot
+  // (UNDOAREA1), so the name estimate's slack sits between the count line and the squares, never
+  // under them.
   const squares = useMemo<PlacedSquare[]>(() => {
     const out: PlacedSquare[] = [];
     for (const r of layout.rects) {
-      const lift = Math.max(0, r.labelH - (labelH[r.id] ?? r.labelH));
       r.ids.forEach((id, k) => {
         const at = cellAt(r, k, opts);
-        out.push({ id, title: rowById.get(id)?.title ?? id, theme: themeOf.get(id) ?? 'gov', order: r.id, x: r.x + at.x, y: r.y + at.y - lift });
+        out.push({ id, title: rowById.get(id)?.title ?? id, theme: themeOf.get(id) ?? 'gov', order: r.id, x: r.x + at.x, y: r.y + at.y, size: r.cell });
       });
     }
     return out;
-  }, [layout, opts, rowById, themeOf, labelH]);
+  }, [layout, opts, rowById, themeOf]);
   const squareById = useMemo(() => new Map(squares.map((s, i) => [s.id, { s, i }])), [squares]);
 
   // The chips count the squares by theme, so the key always adds up to the tree.
@@ -211,11 +201,12 @@ export default function UndoList({
     const at = squareById.get(id);
     if (!at) return;
     const rect = layout.rects.find((r) => r.id === at.s.order);
-    const step = d === 'left' ? -1 : d === 'right' ? 1 : (d === 'up' ? -1 : 1) * (rect?.cols ?? 1);
+    // Squares run column by column inside a tile: up and down step one, left and right a column.
+    const step = d === 'up' ? -1 : d === 'down' ? 1 : (d === 'left' ? -1 : 1) * (rect?.rows ?? 1);
     let i = at.i + step;
-    if (d === 'up' || d === 'down') {
+    if (d === 'left' || d === 'right') {
       const sameRect = squares[i]?.order === at.s.order;
-      if (!sameRect) i = at.i + (d === 'up' ? -1 : 1);
+      if (!sameRect) i = at.i + (d === 'left' ? -1 : 1);
     }
     const next = squares[Math.max(0, Math.min(squares.length - 1, i))];
     if (next) {
@@ -264,7 +255,7 @@ export default function UndoList({
     const anchorY = me ? me.y : rect.y;
     const top = Math.max(0, Math.min(layout.height - h, anchorY - 24));
     const lit = squares.filter((s) => s.order === litOrder);
-    const cover = (left: number) => lit.filter((s) => s.x + layout.cell > left && s.x < left + POP_W && s.y + layout.cell > top && s.y < top + h).length;
+    const cover = (left: number) => lit.filter((s) => s.x + s.size > left && s.x < left + POP_W && s.y + s.size > top && s.y < top + h).length;
     const spots = [rect.x + rect.w + 4, rect.x - POP_W - 4, rect.x + rect.w - POP_W]
       .map((l) => Math.max(0, Math.min(layout.width - POP_W, l)))
       .map((left) => ({ left, n: cover(left), far: Math.abs(left - (me ? me.x : rect.x)) }));
