@@ -50,7 +50,7 @@ test('no em dash and no stale plan names in what the page shows', () => {
   for (const f of files) {
     const text = readFileSync(path.join(ROOT, f), 'utf8');
     assert.ok(!text.includes('—'), `${f}: em dash`);
-    for (const stale of ['Gemini Advanced', 'ChatGPT Team', 'DALL-E']) {
+    for (const stale of ['Gemini Advanced', 'ChatGPT Team', 'DALL-E', 'Keep Activity', 'Help improve Claude']) {
       assert.ok(!text.includes(stale), `${f}: stale name "${stale}"`);
     }
   }

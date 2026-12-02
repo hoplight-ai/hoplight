@@ -15,7 +15,7 @@
 // control; green means a contract or an admin setting keeps it out of training. Where the company's page
 // says nothing, the cell says "Not stated" in yellow, never a guess.
 
-export const CHECKED_AT = '2026-11-09';
+export const CHECKED_AT = '2026-12-02';
 export const REFRESH_DAYS = 45;
 
 export type Level = 'red' | 'yellow' | 'green';
@@ -48,10 +48,10 @@ export const EXPOSURE: { columns: string[]; platforms: Platform[] } = {
     {
       name: 'Gemini', company: 'Google', models: 'Gemini 4 family',
       tiers: [
-        { name: 'Free / AI Plus', price: 'Free, $4.99/mo', cells: [ { level: 'red', text: 'Improves products' }, { level: 'yellow', text: '18 mo default' }, { level: 'red', text: 'Kept up to 3 yrs' }, { level: 'yellow', text: 'Keep Activity off' } ]},
-        { name: 'AI Pro / Ultra', price: '$19.99, from $99.99/mo', cells: [ { level: 'red', text: 'Improves products' }, { level: 'yellow', text: '18 mo default' }, { level: 'red', text: 'Kept up to 3 yrs' }, { level: 'yellow', text: 'Keep Activity off' } ]},
-        { name: 'Workspace', price: 'Org plan', cells: [ { level: 'green', text: 'Not used' }, { level: 'green', text: 'Admin-set' }, { level: 'green', text: 'Not without permission' }, { level: 'green', text: 'Automatic' } ]},
-        { name: 'Gemini Enterprise', price: 'From $21/seat', cells: [ { level: 'green', text: 'Not used' }, { level: 'green', text: 'Org policy' }, { level: 'yellow', text: 'Not stated' }, { level: 'green', text: 'Automatic' } ]}
+        { name: 'Free / AI Plus', price: 'Free, $4.99/mo', cells: [ { level: 'red', text: 'Improves products' }, { level: 'yellow', text: '18 mo default' }, { level: 'red', text: 'Kept up to 3 yrs' }, { level: 'yellow', text: 'Gemini History off' } ]},
+        { name: 'AI Pro / Ultra', price: '$19.99, from $99.99/mo', cells: [ { level: 'red', text: 'Improves products' }, { level: 'yellow', text: '18 mo default' }, { level: 'red', text: 'Kept up to 3 yrs' }, { level: 'yellow', text: 'Gemini History off' } ]},
+        { name: 'Workspace', price: 'From $14/seat', cells: [ { level: 'green', text: 'Not used' }, { level: 'green', text: 'Admin-set' }, { level: 'green', text: 'Not without permission' }, { level: 'green', text: 'Automatic' } ]},
+        { name: 'Gemini Enterprise', price: 'From $30/seat', cells: [ { level: 'green', text: 'Not used' }, { level: 'green', text: 'Org policy' }, { level: 'yellow', text: 'Not stated' }, { level: 'green', text: 'Automatic' } ]}
       ]
     },
     {
@@ -68,9 +68,9 @@ export const EXPOSURE: { columns: string[]; platforms: Platform[] } = {
 // Where to switch training off on a personal plan, per tool the result screen can name.
 export const OPT_OUT_NOTES: Record<string, string> = {
   'Perplexity': 'Perplexity Pro: Settings > turn off AI data retention. It only covers what you send from then on; earlier data stays.',
-  'Claude': 'Claude Pro: Settings > Privacy > turn off "Help improve Claude", or use an incognito chat. Paid does not mean private by default.',
+  'Claude': 'Claude Pro: Settings > Privacy > turn off "Model Improvement", or use an incognito chat. Paid does not mean private by default.',
   'ChatGPT': 'ChatGPT Plus: Settings > Data Controls > turn off "Improve the model for everyone", or use a Temporary Chat.',
-  'Gemini': 'Google AI Pro: turn off Keep Activity in Gemini Apps Activity. Chats are then kept 72 hours and not used for training.',
+  'Gemini': 'Google AI Pro: turn off Gemini History. Chats are then still kept about 2 months but not used for training, unless you send feedback.',
   'Cursor': 'Cursor Pro: Enable Privacy Mode in settings to prevent code retention.'
 };
 
@@ -94,5 +94,8 @@ export const SOURCES: { company: string; label: string; url: string }[] = [
   { company: 'Google', label: 'Google AI plans', url: 'https://gemini.google/subscriptions/' },
   { company: 'Google', label: 'Gemini Apps privacy', url: 'https://support.google.com/gemini/answer/13594961' },
   { company: 'Google', label: 'Google Workspace privacy hub', url: 'https://knowledge.workspace.google.com/admin/gemini/generative-ai-in-google-workspace-privacy-hub' },
-  { company: 'Perplexity AI', label: 'Perplexity plans', url: 'https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you' }
+  { company: 'Perplexity AI', label: 'Perplexity plans', url: 'https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you' },
+  { company: 'Perplexity AI', label: 'Perplexity data collection', url: 'https://www.perplexity.ai/help-center/en/articles/11564572-data-collection-at-perplexity' },
+  { company: 'Perplexity AI', label: 'Perplexity Max', url: 'https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max' },
+  { company: 'Arena', label: 'Model leaderboard', url: 'https://arena.ai/leaderboard' }
 ];
