@@ -740,7 +740,7 @@ section > .wrap > .barn { padding: 0; max-width: var(--measure); }
 /* === Footer === */
 footer.site { padding: 28px 0; border-top: 1px solid var(--line); background: var(--surface); font-size: 0.82rem; }
 .foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px 24px; align-items: baseline; }
-.foot .brand { color: var(--ink); font-size: 1.125rem; }
+.foot .brand { color: var(--ink); font-size: 1.125rem; font-weight: 600; }
 .foot .brand:hover { border-bottom-color: transparent; }
 .foot .meta { color: var(--stone); font-size: 0.82rem; max-width: 42ch; }
 .foot .foot-links { display: inline-flex; gap: 18px; align-items: baseline; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; }
