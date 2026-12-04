@@ -15,7 +15,7 @@
 // control; green means a contract or an admin setting keeps it out of training. Where the company's page
 // says nothing, the cell says "Not stated" in yellow, never a guess.
 
-export const CHECKED_AT = '2026-12-02';
+export const CHECKED_AT = '2026-12-04';
 export const REFRESH_DAYS = 45;
 
 export type Level = 'red' | 'yellow' | 'green';
@@ -37,7 +37,7 @@ export const EXPOSURE: { columns: string[]; platforms: Platform[] } = {
       ]
     },
     {
-      name: 'Claude', company: 'Anthropic', models: 'Claude 5 family (Opus, Sonnet, Fable)',
+      name: 'Claude', company: 'Anthropic', models: 'Claude 5 family (Opus, Sonnet, Haiku, Fable, Mythos)',
       tiers: [
         { name: 'Free', price: 'Free', cells: [ { level: 'red', text: 'Unless you opt out' }, { level: 'red', text: 'Up to 5 yrs if on' }, { level: 'yellow', text: 'Flagged chats' }, { level: 'yellow', text: 'Manual toggle' } ]},
         { name: 'Pro / Max / Ultra', price: '$20 to $200/mo', cells: [ { level: 'red', text: 'Unless you opt out' }, { level: 'red', text: 'Up to 5 yrs if on' }, { level: 'yellow', text: 'Flagged chats' }, { level: 'yellow', text: 'Manual toggle' } ]},
@@ -97,5 +97,7 @@ export const SOURCES: { company: string; label: string; url: string }[] = [
   { company: 'Perplexity AI', label: 'Perplexity plans', url: 'https://www.perplexity.ai/help-center/en/articles/11187416-which-perplexity-subscription-plan-is-right-for-you' },
   { company: 'Perplexity AI', label: 'Perplexity data collection', url: 'https://www.perplexity.ai/help-center/en/articles/11564572-data-collection-at-perplexity' },
   { company: 'Perplexity AI', label: 'Perplexity Max', url: 'https://www.perplexity.ai/help-center/en/articles/11680686-perplexity-max' },
-  { company: 'Arena', label: 'Model leaderboard', url: 'https://arena.ai/leaderboard' }
+  { company: 'Anthropic', label: 'Anthropic news', url: 'https://www.anthropic.com/news' },
+  { company: 'Arena', label: 'Model leaderboard', url: 'https://arena.ai/leaderboard' },
+  { company: 'Arena', label: 'Text leaderboard', url: 'https://arena.ai/leaderboard/chat/text' }
 ];
